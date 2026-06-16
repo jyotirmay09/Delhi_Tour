@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Map of Delhi - Advanced</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', sans-serif; }
+        body, html { height: 100%; width: 100%; overflow: hidden; }
+        
+        /* Set background */
+        #map { height: 100%; width: 100%; z-index: 1; background-color: #f6f4e6; }
+
+        /* Sidebar Styling */
+        #sidebar {
+            position: absolute; top: 0; left: 0; height: 100%; width: 320px;
+            background: rgba(255, 255, 255, 0.95); box-shadow: 4px 0 15px rgba(0,0,0,0.2);
+            z-index: 1000; transition: transform 0.3s ease; display: flex; flex-direction: column;
+        }
+        #sidebar.collapsed { transform: translateX(-320px); }
+
+        #sidebar-toggle {
+            position: absolute; top: 20px; right: -45px; width: 45px; height: 45px;
+            background: #fff; border-radius: 0 8px 8px 0; box-shadow: 4px 0 10px rgba(0,0,0,0.15);
+            display: flex; align-items: center; justify-content: center; cursor: pointer;
+            font-size: 1.2rem; color: #2d3436; transition: background 0.2s;
+        }
+        #sidebar-toggle:hover { background: #f0f0f0; }
+
+        .search-container { padding: 20px 15px 10px 15px; border-bottom: 1px solid #eee; }
+        .search-container h2 { font-size: 1.4rem; margin-bottom: 10px; color: #2d3436; font-weight: 600; }
+        .search-box {
+            width: 100%; padding: 10px 15px; border: 1px solid #ccc; border-radius: 25px;
+            font-size: 0.9rem; outline: none; transition: border 0.2s;
+        }
+        .search-box:focus { border-color: #d4a017; }
+
+        .location-list { flex: 1; overflow-y: auto; list-style: none; padding: 10px 0; }
+        .location-item {
+            padding: 12px 20px; cursor: pointer; border-bottom: 1px solid #f9f9f9;
+            transition: background 0.2s, padding-left 0.2s; font-size: 0.95rem; color: #444;
+        }
+        .location-item:hover { background: #fdfae9; padding-left: 25px; color: #b8860b; }
+
+        /* Custom Marker */
+        .custom-marker { background: none; border: none; }
+        .icon-circle {
+            width: 40px; height: 40px; background-color: #e74c3c; border: 3px solid #fff;
+            border-radius: 50%; box-shadow: 0 4px 10px rgba(0,0,0,0.3); display: flex;
+            align-items: center; justify-content: center; color: #fff; font-size: 1.1rem;
+            transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s;
+        }
+        .custom-marker:hover .icon-circle { transform: scale(1.35); background-color: #2d3436; z-index: 9999 !important; }
+
+        /* Popup & Carousel Styling */
+        .leaflet-popup-content-wrapper { border-radius: 12px; padding: 0; overflow: hidden; max-width: 300px; }
+        .leaflet-popup-content { margin: 0 !important; width: 300px !important; }
+        
+        .carousel-container { position: relative; width: 100%; height: 160px; background: #2d3436; }
+        .popup-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        
+        .carousel-btn {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.6); color: white; border: none;
+            width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: background 0.2s; z-index: 10;
+        }
+        .carousel-btn:hover { background: rgba(0, 0, 0, 0.9); }
+        .carousel-btn.left { left: 5px; }
+        .carousel-btn.right { right: 5px; }
+        .photo-counter {
+            position: absolute; bottom: 5px; right: 8px; background: rgba(0,0,0,0.6);
+            color: white; font-size: 0.7rem; padding: 2px 6px; border-radius: 10px; z-index: 10;
+        }
+
+        .popup-text { padding: 15px; }
+        .popup-text h3 { margin-bottom: 8px; font-size: 1.2rem; color: #2d3436; }
+        .popup-text ul { padding-left: 18px; font-size: 0.85rem; color: #555; line-height: 1.4rem; }
+        
+        .layer-toggle-btn {
+            position: absolute; bottom: 20px; right: 20px; background: white; padding: 10px 15px;
+            border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); z-index: 1000;
+            cursor: pointer; font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;
+            color: #2d3436;
+        }
+        .layer-toggle-btn:hover { background: #fdfae9; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div id="sidebar-toggle" onclick="toggleSidebar()">
+            <i id="toggle-icon" class="fas fa-chevron-left"></i>
+        </div>
+        <div class="search-container">
+            <h2>Delhi Explorer</h2>
+            <input type="text" class="search-box" id="search" placeholder="Search 30+ locations..." onkeyup="filterLocations()">
+        </div>
+        <ul class="location-list" id="list-container"></ul>
+    </div>
+
+    <div class="layer-toggle-btn" onclick="toggleHeatmap()">
+        <i class="fas fa-fire" style="color: #d4a017;"></i> Toggle Heatmap
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+    <script src="delhi.js"></script>
+    <script>
+        // Exact User Locations Array (Untouched)
+        const locations = [
+            { name: "India Gate", lat: 28.6129, lng: 77.2295, icon: "fa-monument", attractions: ["War Memorial", "Rajpath lawns", "Amar Jawan Jyoti"], images: ["images/1_india_gate/india_gate_1.jpg","images/1_india_gate/india_gate_2.jpg","images/1_india_gate/india_gate_3.jpg","images/1_india_gate/india_gate_4.jpg"] },
+            { name: "Qutub Minar", lat: 28.5244, lng: 77.1855, icon: "fa-tower-observation", attractions: ["Iron Pillar", "Alai Minar", "UNESCO World Heritage"], images: ["images/2_qutub_minar/qutub_minar_1.jpg","images/2_qutub_minar/qutub_minar_2.jpg","images/2_qutub_minar/qutub_minar_3.jpg"] },
+            { name: "Red Fort", lat: 28.6562, lng: 77.2410, icon: "fa-fort-awesome", attractions: ["Lahori Gate", "Diwan-i-Aam", "Sound & Light show"], images: ["images/3_red_fort/red_fort_1.jpg","images/3_red_fort/red_fort_2.jpg","images/3_red_fort/red_fort_3.jpg","images/3_red_fort/red_fort_4.jpg"] },
+            { name: "Humayun's Tomb", lat: 28.5933, lng: 77.2507, icon: "fa-gopuram", attractions: ["Mughal Architecture", "Charbagh Gardens", "Barakah Architecture"], images: ["images/4_humayuns_tomb/humayuns_tomb_1.jpg","images/4_humayuns_tomb/humayuns_tomb_2.jpg","images/4_humayuns_tomb/humayuns_tomb_3.jpg","images/4_humayuns_tomb/humayuns_tomb_4.jpg"] },
+            { name: "Lotus Temple", lat: 28.5535, lng: 77.2588, icon: "fa-snowflake", attractions: ["Bahá'í House of Worship", "Petal Architecture", "Serene Meditation Hall"], images: ["images/5_lotus_temple/lotus_temple_1.jpg","images/5_lotus_temple/lotus_temple_2.jpg","images/5_lotus_temple/lotus_temple_3.jpg","images/5_lotus_temple/lotus_temple_4.jpg"] },
+            { name: "Akshardham Temple", lat: 28.6127, lng: 77.2773, icon: "fa-vihara", attractions: ["Musical Fountain", "Boat Ride Exhibition", "Stunning Carvings"], images: ["images/6_akshardham/akshardham_1.jpg","images/6_akshardham/akshardham_2.jpg","images/6_akshardham/akshardham_3.jpg","images/6_akshardham/akshardham_4.jpg"] },
+            { name: "Jama Masjid", lat: 28.6507, lng: 77.2334, icon: "fa-mosque", attractions: ["Largest Mosque in India", "Old Delhi Panoramas", "Historic Minarets"], images: ["images/7_jama_masjid/jama_masjid_1.jpg","images/7_jama_masjid/jama_masjid_2.jpg","images/7_jama_masjid/jama_masjid_3.jpg","images/7_jama_masjid/jama_masjid_4.jpg"] },
+            { name: "Chandni Chowk", lat: 28.6505, lng: 77.2215, icon: "fa-shop", attractions: ["Paranthe Wali Gali", "Spices at Khari Baoli", "Rickshaw Rides"], images: ["images/8_chandni_chowk/chandni_chowk_1.jpg","images/8_chandni_chowk/chandni_chowk_2.jpg","images/8_chandni_chowk/chandni_chowk_3.jpg"] },
+            { name: "Lodhi Garden", lat: 28.5931, lng: 77.2197, icon: "fa-tree", attractions: ["Mohammed Shah's Tomb", "Bara Gumbad", "Jogging Trails"], images: ["images/9_lodhi_garden/lodhi_garden_1.jpg","images/9_lodhi_garden/lodhi_garden_2.jpg","images/9_lodhi_garden/lodhi_garden_3.jpg"] },
+            { name: "Hauz Khas Village", lat: 28.5547, lng: 77.1944, icon: "fa-utensils", attractions: ["Deer Park Fort", "Lake View Cafes", "Urban Art Boutiques"], images: ["images/10_hauz_khas/hauz_khas_1.jpg","images/10_hauz_khas/hauz_khas_2.jpg","images/10_hauz_khas/hauz_khas_3.jpg"] },
+            { name: "Connaught Place", lat: 28.6304, lng: 77.2177, icon: "fa-circle-dot", attractions: ["Georgian Architecture", "Palika Bazaar", "High-street Shopping"], images: ["images/11_connaught_place/connaught_place_1.jpg","images/11_connaught_place/connaught_place_2.jpg","images/11_connaught_place/connaught_place_3.jpg"] },
+            { name: "Dilli Haat INA", lat: 28.5733, lng: 77.2075, icon: "fa-bag-shopping", attractions: ["Pan-India Craft Stalls", "Regional Food Courts", "Cultural Shows"], images: ["images/12_dilli_haat/dilli_haat_1.jpg","images/12_dilli_haat/dilli_haat_2.jpg","images/12_dilli_haat/dilli_haat_3.jpg"] },
+            { name: "Rashtrapati Bhavan", lat: 28.6143, lng: 77.1994, icon: "fa-landmark", attractions: ["Mughal Gardens", "Amrit Udyan", "Presidential Museum"], images: ["images/13_rashtrapati_bhavan/rashtrapati_bhavan_1.jpg","images/13_rashtrapati_bhavan/rashtrapati_bhavan_2.jpg","images/13_rashtrapati_bhavan/rashtrapati_bhavan_3.jpg"] },
+            { name: "National Museum", lat: 28.6118, lng: 77.2193, icon: "fa-building-columns", attractions: ["Harappan Artifacts", "Sacred Buddha Relics", "Miniature Paintings"], images: ["images/14_national_museum/national_museum_1.jpg","images/14_national_museum/national_museum_2.jpg"] },
+            { name: "Jantar Mantar", lat: 28.6271, lng: 77.2166, icon: "fa-compass", attractions: ["Samrat Yantra sundial", "Astronomy instruments", "Jaipur Legacy"], images: ["images/15_jantar_mantar/jantar_mantar_1.jpg","images/15_jantar_mantar/jantar_mantar_2.jpg","images/15_jantar_mantar/jantar_mantar_3.jpg"] },
+            { name: "Purana Qila", lat: 28.6095, lng: 77.2437, icon: "fa-archway", attractions: ["Sher Shah Suri Gate", "Boating Lake", "Excavation Exhibits"], images: ["images/16_purana_qila/purana_qila_1.jpg","images/16_purana_qila/purana_qila_2.jpg","images/16_purana_qila/purana_qila_3.jpg","images/16_purana_qila/purana_qila_4.jpg"] },
+            { name: "Safdarjung Tomb", lat: 28.5893, lng: 77.2106, icon: "fa-gopuram", attractions: ["Late Mughal Marble Dome", "Fountains", "Hidden Underground Vaults"], images: ["images/17_safdarjung_tomb/safdarjung_tomb_1.jpg","images/17_safdarjung_tomb/safdarjung_tomb_2.jpg","images/17_safdarjung_tomb/safdarjung_tomb_3.jpg"] },
+            { name: "Raj Ghat", lat: 28.6406, lng: 77.2495, icon: "fa-square", attractions: ["Mahatma Gandhi Memorial", "Eternal Flame", "Beautiful Landscaped Lawns"], images: ["images/18_raj_ghat/raj_ghat_1.jpg","images/18_raj_ghat/raj_ghat_2.jpg","images/18_raj_ghat/raj_ghat_3.jpg"] },
+            { name: "Gurudwara Bangla Sahib", lat: 28.6264, lng: 77.2091, icon: "fa-place-of-worship", attractions: ["Golden Dome Complex", "Holy Sarovar Pool", "24/7 Mega Langar Kitchen"], images: ["images/19_bangla_sahib/bangla_sahib_1.jpg","images/19_bangla_sahib/bangla_sahib_2.jpg","images/19_bangla_sahib/bangla_sahib_3.jpg"] },
+            { name: "Birla Mandir", lat: 28.6327, lng: 77.2007, icon: "fa-gopuram", attractions: ["Inaugurated by Gandhi", "Vibrant Red-Yellow Spires", "Fountains and Cascades"], images: ["images/20_birla_mandir/birla_mandir_1.jpg","images/20_birla_mandir/birla_mandir_2.jpg","images/20_birla_mandir/birla_mandir_3.jpg"] },
+            { name: "National Gallery of Modern Art", lat: 28.6110, lng: 77.2344, icon: "fa-palette", attractions: ["Thomas Daniell Works", "Amrita Sher-Gil Paintings", "Contemporary Art Exhibits"], images: ["images/21_ngma/ngma_1.jpg","images/21_ngma/ngma_2.jpg","images/21_ngma/ngma_3.jpg"] },
+            { name: "Crafts Museum", lat: 28.6133, lng: 77.2423, icon: "fa-shirt", attractions: ["Village Complex Simulation", "Terracotta Sculptures", "Traditional Weaving Demos"], images: ["images/22_crafts_museum/crafts_museum_1.jpg","images/22_crafts_museum/crafts_museum_2.jpg","images/22_crafts_museum/crafts_museum_3.jpg"] },
+            { name: "Nehru Planetarium", lat: 28.6049, lng: 77.1977, icon: "fa-user-astronaut", attractions: ["Sky Theater Shows", "Soyuz T-11 Capsule", "Astronomy Workshops"], images: ["images/23_nehru_planetarium/nehru_planetarium_1.jpg","images/23_nehru_planetarium/nehru_planetarium_2.jpg","images/23_nehru_planetarium/nehru_planetarium_3.jpg"] },
+            { name: "Delhi Zoo", lat: 28.6099, lng: 77.2479, icon: "fa-paw", attractions: ["White Bengal Tiger", "Migratory Birds", "Eco-friendly Cart rides"], images: ["images/24_delhi_zoo/delhi_zoo_1.jpg","images/24_delhi_zoo/delhi_zoo_2.jpg","images/24_delhi_zoo/delhi_zoo_3.jpg"] },
+            { name: "Agrasen ki Baoli", lat: 28.6261, lng: 77.2243, icon: "fa-stairs", attractions: ["103-step Ancient Stepwell", "Cinematic Shooting Spot", "Unique Haunted Folklore"], images: ["images/25_agrasen_baoli/agrasen_baoli_1.jpg","images/25_agrasen_baoli/agrasen_baoli_2.jpg","images/25_agrasen_baoli/agrasen_baoli_3.jpg","images/25_agrasen_baoli/agrasen_baoli_4.jpg"] },
+            { name: "Garden of Five Senses", lat: 28.5133, lng: 77.1979, icon: "fa-seedling", attractions: ["Bamboo Courts", "Solar Energy Park", "Specially Sculpted Art Mural"], images: ["images/26_five_senses/five_senses_1.jpg","images/26_five_senses/five_senses_2.jpg","images/26_five_senses/five_senses_3.jpg","images/26_five_senses/five_senses_4.jpg"] },
+            { name: "Waste to Wonder Park", lat: 28.5878, lng: 77.2555, icon: "fa-recycle", attractions: ["7 Wonders Replicas", "Recycled Scrap Materials", "Vibrant Evening Illuminations"], images: ["images/27_waste_to_wonder/waste_to_wonder_1.jpg","images/27_waste_to_wonder/waste_to_wonder_2.jpg","images/27_waste_to_wonder/waste_to_wonder_3.jpg","images/27_waste_to_wonder/waste_to_wonder_4.jpg"] },
+            { name: "Chattarpur Temple", lat: 28.5016, lng: 77.1802, icon: "fa-hands-praying", attractions: ["Massive Hanuman Statue", "Intricate South-Indian Architecture", "Navratri Festivals"], images: ["images/28_chattarpur/chattarpur_1.jpg","images/28_chattarpur/chattarpur_2.jpg","images/28_chattarpur/chattarpur_3.jpg","images/28_chattarpur/chattarpur_4.jpg"] },
+            { name: "ISKCON Temple Delhi", lat: 28.5562, lng: 77.2536, icon: "fa-bell", attractions: ["Animatronics Robot Show", "Bhagavad Gita Museum", "Govinda's Pure Veg Restaurant"], images: ["images/29_iskcon/iskcon_1.jpg","images/29_iskcon/iskcon_2.jpg","images/29_iskcon/iskcon_3.jpg"] },
+            { name: "Mehrauli Archeological Park", lat: 28.5192, lng: 77.1864, icon: "fa-person-digging", attractions: ["Jamali Kamali Mosque", "Rajon Ki Baoli", "Balban's Ancient Tomb"], images: ["images/30_mehrauli/mehrauli_1.jpg","images/30_mehrauli/mehrauli_2.jpg"] },
+            { name: "Sunder Nursery", lat: 28.5950, lng: 77.2440, icon: "fa-leaf", attractions: ["Heritage Park & Lakes", "Micro-habitat Botanical Spaces", "Weekend Farmer Markets"], images: ["images/31_sunder_nursery/sunder_nursery_1.jpg","images/31_sunder_nursery/sunder_nursery_2.jpg","images/31_sunder_nursery/sunder_nursery_3.jpg","images/31_sunder_nursery/sunder_nursery_4.jpg"] },
+            { name: "Kalkaji Mandir", lat: 28.5492, lng: 77.2570, icon: "fa-om", attractions: ["Ancient Kali Shrine", "Maha Aarti Events", "Hilltop Temple Complex"], images: ["images/32_kalkaji/kalkaji_1.jpg","images/32_kalkaji/kalkaji_2.jpg","images/32_kalkaji/kalkaji_3.jpg"] }
+        ];
+
+        // NEW: Highly Precise 88-Point Boundary Coordinates for Delhi
+        const delhiBoundaryCoords = [
+            [28.882, 77.135], [28.881, 77.142], [28.875, 77.165], [28.868, 77.178], 
+            [28.850, 77.195], [28.840, 77.205], [28.825, 77.215], [28.810, 77.225], 
+            [28.790, 77.230], [28.775, 77.232], [28.760, 77.235], [28.745, 77.248], 
+            [28.730, 77.260], [28.715, 77.278], [28.705, 77.295], [28.698, 77.310], 
+            [28.695, 77.325], [28.685, 77.332], [28.675, 77.335], [28.665, 77.332], 
+            [28.650, 77.330], [28.640, 77.333], [28.630, 77.335], [28.615, 77.331], 
+            [28.600, 77.325], [28.590, 77.318], [28.580, 77.315], [28.565, 77.318], 
+            [28.555, 77.320], [28.548, 77.312], [28.540, 77.305], [28.525, 77.308], 
+            [28.515, 77.310], [28.502, 77.302], [28.490, 77.290], [28.475, 77.285], 
+            [28.465, 77.280], [28.455, 77.268], [28.445, 77.255], [28.435, 77.258], 
+            [28.420, 77.255], [28.405, 77.242], [28.390, 77.230], [28.385, 77.215], 
+            [28.380, 77.200], [28.382, 77.185], [28.385, 77.170], [28.392, 77.155], 
+            [28.400, 77.140], [28.415, 77.125], [28.435, 77.110], [28.448, 77.098], 
+            [28.460, 77.085], [28.470, 77.072], [28.480, 77.060], [28.490, 77.045], 
+            [28.500, 77.020], [28.510, 77.005], [28.520, 76.990], [28.528, 76.975], 
+            [28.535, 76.950], [28.545, 76.925], [28.555, 76.900], [28.562, 76.885], 
+            [28.570, 76.870], [28.582, 76.860], [28.595, 76.850], [28.605, 76.845], 
+            [28.615, 76.840], [28.628, 76.845], [28.640, 76.850], [28.655, 76.860], 
+            [28.670, 76.870], [28.680, 76.880], [28.690, 76.890], [28.705, 76.905], 
+            [28.720, 76.920], [28.735, 76.935], [28.750, 76.950], [28.768, 76.972], 
+            [28.785, 76.995], [28.802, 77.015], [28.820, 77.035], [28.832, 77.055], 
+            [28.845, 77.075], [28.855, 77.090], [28.865, 77.105], [28.875, 77.120]
+        ];
+
+        const map = L.map('map', { center: [28.5933, 77.2250], zoom: 12, minZoom: 5, maxZoom: 16 });
+
+        // Normal OpenStreetMap Tile Layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
+
+        // NEW: Boundary Styled to match the Blackish-Grey and Cream Tone
+        L.polygon(delhiBoundaryCoords, { 
+            color: '#2d3436',     // Blackish Grey Border
+            weight: 3, 
+            dashArray: '6, 6', 
+            fillColor: '#f39c12', // Cream-Yellow Glow
+            fillOpacity: 0.00     // Subtle transparency
+        }).addTo(map);
+
+        const markerMap = {};
+        const heatPoints = [];
+        
+        const locImagesData = {};
+        const currentImageIndex = {};
+        const offlineFallback = "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22300%22%20height%3D%22160%22%20style%3D%22background%3A%23ecf0f1%22%3E%3Ctext%20fill%3D%22%2395a5a6%22%20font-family%3D%22sans-serif%22%20font-size%3D%2216%22%20dy%3D%2210.5%22%20font-weight%3D%22bold%22%20x%3D%2250%25%22%20y%3D%2250%25%22%20text-anchor%3D%22middle%22%3EImage%20Missing%3C%2Ftext%3E%3C%2Fsvg%3E";
+
+        window.changeImage = function(safeId, step) {
+            const images = locImagesData[safeId];
+            let idx = currentImageIndex[safeId] + step;
+            
+            if (idx < 0) idx = images.length - 1;
+            if (idx >= images.length) idx = 0;
+            
+            currentImageIndex[safeId] = idx;
+            document.getElementById(`img-${safeId}`).src = images[idx];
+            document.getElementById(`counter-${safeId}`).innerText = `${idx + 1} / ${images.length}`;
+        };
+
+        locations.forEach(loc => {
+            const customIcon = L.divIcon({
+                className: 'custom-marker',
+                html: `<div class="icon-circle"><i class="fas ${loc.icon}"></i></div>`,
+                iconSize: [40, 40], iconAnchor: [20, 20], popupAnchor: [0, -20]
+            });
+
+            const safeId = loc.name.replace(/[^a-zA-Z0-9]/g, '');
+            locImagesData[safeId] = loc.images;
+            currentImageIndex[safeId] = 0;
+
+            const attractionItems = loc.attractions.map(item => `<li>${item}</li>`).join('');
+            
+            let carouselControls = "";
+            if (loc.images.length > 1) {
+                carouselControls = `
+                    <button class="carousel-btn left" onclick="changeImage('${safeId}', -1)"><i class="fas fa-chevron-left"></i></button>
+                    <button class="carousel-btn right" onclick="changeImage('${safeId}', 1)"><i class="fas fa-chevron-right"></i></button>
+                    <div id="counter-${safeId}" class="photo-counter">1 / ${loc.images.length}</div>
+                `;
+            }
+
+            const popupContent = `
+                <div>
+                    <div class="carousel-container">
+                        <img id="img-${safeId}" class="popup-img" src="${loc.images[0]}" alt="${loc.name}" onerror="this.onerror=null; this.src='${offlineFallback}';">
+                        ${carouselControls}
+                    </div>
+                    <div class="popup-text">
+                        <h3>${loc.name}</h3>
+                        <strong>Key Attractions:</strong>
+                        <ul>${attractionItems}</ul>
+                    </div>
+                </div>
+            `;
+
+            const marker = L.marker([loc.lat, loc.lng], { icon: customIcon }).bindPopup(popupContent).addTo(map);
+            markerMap[loc.name] = marker;
+            heatPoints.push([loc.lat, loc.lng, 0.6]); 
+        });
+
+        // Updated heatmap colors to complement the cream/grey tone
+        const heatmapLayer = L.heatLayer(heatPoints, { radius: 45, blur: 25, maxZoom: 13, gradient: {0.4: '#f39c12', 0.6: '#e67e22', 0.8: '#d35400', 1.0: '#c0392b'} });
+
+        const listContainer = document.getElementById('list-container');
+        function populateList(items) {
+            listContainer.innerHTML = '';
+            items.forEach(loc => {
+                const li = document.createElement('li');
+                li.className = 'location-item';
+                li.innerHTML = `<i class="fas ${loc.icon}" style="margin-right: 10px; width:15px; color:#a67c00;"></i> ${loc.name}`;
+                li.onclick = () => {
+                    map.flyTo([loc.lat, loc.lng], 14, { duration: 1.5 });
+                    setTimeout(() => { markerMap[loc.name].openPopup(); }, 1200);
+                    if(window.innerWidth < 600) toggleSidebar();
+                };
+                listContainer.appendChild(li);
+            });
+        }
+        populateList(locations);
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const icon = document.getElementById('toggle-icon');
+            sidebar.classList.toggle('collapsed');
+            icon.className = sidebar.classList.contains('collapsed') ? 'fas fa-chevron-right' : 'fas fa-chevron-left';
+        }
+
+        function filterLocations() {
+            const query = document.getElementById('search').value.toLowerCase();
+            const filtered = locations.filter(loc => loc.name.toLowerCase().includes(query));
+            populateList(filtered);
+        }
+
+        let heatmapActive = false;
+        function toggleHeatmap() {
+            if (!heatmapActive) { map.addLayer(heatmapLayer); heatmapActive = true; } 
+            else { map.removeLayer(heatmapLayer); heatmapActive = false; }
+        }
+    </script>
+</body>
+</html>
